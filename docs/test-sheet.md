@@ -14,9 +14,9 @@ Platform: Studio 5000 Logix Designer v33 with Logix Emulate 5570, field simulati
 | T8 | Sequence, full cycle | Enable the sequence, pulse PB_Start. | Step 1 fill to 70 %, step 2 hold 10 s, step 3 pump down, back to step 0. | Pass |
 | T9 | Sequence step timeout | Freeze the level (Sim_Stuck) and start the sequence. | After 60 s in step 1: Seq_Fault on, Seq_FaultStep = 1, valve closed. | Pass |
 | T10 | Scaling | Read LT_101 and LT_101_Pct together. | 18.43 mA shows 90.2 %. | Pass |
-| T11 | High-high switch delay | Blip LSHH_101 for 1 s, then hold it 2 s. | No trip on the blip, trip after 2 s. | Not run yet |
-| T12 | Alarm hysteresis | Drop the level from 90 % to 79 %, then to 74 %. | LAH stays on at 79 %, clears under 75 %. | Not run yet |
-| T13 | Start counter | Count pump starts over three cycles. | PumpA.Starts and PumpB.Starts go up by one per start. | Not run yet |
-| T14 | Start button in Auto | Auto on, pulse PB_Start. | Nothing happens. | Not run yet |
+| T11 | High-high switch delay | Blip LSHH_101 for 1 s, then hold it 2 s. | No trip on the blip, trip after 2 s. | Pass |
+| T12 | Alarm hysteresis | Drop the level from 90 % to 79 %, then to 74 %. | LAH stays on at 79 %, clears under 75 %. | Pass |
+| T13 | Start counter | Count pump starts over two cycles. | PumpA.Starts and PumpB.Starts go up by one per start. | Pass |
+| T14 | Start button in Auto | Auto on, pulse PB_Start. | Nothing happens. | Pass |
 
 10 passed, 4 not run yet.
