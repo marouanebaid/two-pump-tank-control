@@ -1,0 +1,436 @@
+(*********************************************
+
+  Import-Export
+  Version   := RSLogix 5000 v33.01
+  Owner     := , 
+  Exported  := Fri Jan  1 06:10:00 2027
+
+  Note:  File encoded in UTF-8.  Only edit file in a program 
+         which supports UTF-8 (like Notepad, not Wordpad).
+
+**********************************************)
+IE_VER := 2.24;
+
+CONTROLLER TwoPumpTank (Description := "Two-pump tank control. Personal project by Marouane Baid.",
+                                ProcessorType := "Emulate 5570",
+                                Major := 33,
+                                TimeSlice := 20,
+                                ShareUnusedTimeSlice := 1,
+                                RedundancyEnabled := 0,
+                                KeepTestEditsOnSwitchOver := 0,
+                                DataTablePadPercentage := 50,
+                                SecurityCode := 0,
+                                ChangesToDetect := 16#ffff_ffff_ffff_ffff,
+                                SFCExecutionControl := "CurrentActive",
+                                SFCRestartPosition := "MostRecent",
+                                SFCLastScan := "DontScan",
+                                SerialNumber := 16#7024_3ff2,
+                                MatchProjectToController := No,
+                                CanUseRPIFromProducer := No,
+                                InhibitAutomaticFirmwareUpdate := 0,
+                                PassThroughConfiguration := EnabledWithAppend,
+                                DownloadProjectDocumentationAndExtendedProperties := Yes,
+                                ReportMinorOverflow := 0)
+	DATATYPE Motor (Description := "One motor: request, feedback, command, fault, start count",
+	                FamilyType := NoFamily)
+		SINT ZZZZZZZZZZMotor0 (Hidden := 1);
+		BIT Req ZZZZZZZZZZMotor0 : 0 (Description := "Run request from the control logic",
+		            RADIX := Decimal);
+		BIT FB ZZZZZZZZZZMotor0 : 1 (Description := "Running feedback from the field",
+		            RADIX := Decimal);
+		BIT Cmd ZZZZZZZZZZMotor0 : 2 (Description := "Run command to the starter",
+		            RADIX := Decimal);
+		BIT Fault ZZZZZZZZZZMotor0 : 3 (Description := "Failed to start, latched until reset",
+		            RADIX := Decimal);
+		DINT Starts (Description := "Number of starts",
+		            RADIX := Decimal);
+	END_DATATYPE
+
+	MODULE Local (Parent := "Local",
+	              ParentModPortId := 1,
+	              CatalogNumber := "Emulate 5570",
+	              Vendor := 1,
+	              ProductType := 14,
+	              ProductCode := 53,
+	              Major := 33,
+	              Minor := 11,
+	              ChassisSize := 10,
+	              Slot := 3,
+	              Mode := 2#0000_0000_0000_0001,
+	              CompatibleModule := 0,
+	              KeyMask := 2#0000_0000_0001_1111)
+	END_MODULE
+
+	ADD_ON_INSTRUCTION_DEFINITION Motor_FTS (Description := "Motor block: run command, fail to start after FTS_ms, fault latch, start counter",
+	                                         Revision := "1.0",
+	                                         Vendor := "",
+	                                         ExecutePrescan := No,
+	                                         ExecutePostscan := No,
+	                                         ExecuteEnableInFalse := No,
+	                                         CreatedDate := "2027-01-01T06:10:00.000Z",
+	                                         CreatedBy := "EC2AMAZ\Administrator",
+	                                         EditedDate := "2027-01-01T06:10:00.000Z",
+	                                         EditedBy := "EC2AMAZ\Administrator",
+	                                         SoftwareRevision := "v33.01")
+		PARAMETERS
+			EnableIn : BOOL (Description := "Enable Input - System Defined Parameter",
+			            Usage := Input,
+			            RADIX := Decimal,
+			            Required := No,
+			            Visible := No,
+			            ExternalAccess := Read Only);
+			EnableOut : BOOL (Description := "Enable Output - System Defined Parameter",
+			            Usage := Output,
+			            RADIX := Decimal,
+			            Required := No,
+			            Visible := No,
+			            ExternalAccess := Read Only);
+			M : Motor (Description := "The motor data",
+			            Usage := InOut,
+			            Required := Yes,
+			            Visible := Yes);
+			Reset : BOOL (Description := "Fault reset",
+			            Usage := Input,
+			            RADIX := Decimal,
+			            Required := Yes,
+			            Visible := Yes,
+			            ExternalAccess := Read/Write,
+			            DefaultData := 0);
+			FTS_ms : DINT (Description := "Fail to start time in ms",
+			            Usage := Input,
+			            RADIX := Decimal,
+			            Required := No,
+			            Visible := Yes,
+			            ExternalAccess := Read/Write,
+			            DefaultData := 5000);
+		END_PARAMETERS
+
+		LOCAL_TAGS
+			FTS_TON : TIMER (Description := "Fail to start timer",
+			            ExternalAccess := None,
+			            DefaultData := [0,5000,0]);
+			Start_ONS : BOOL (Description := "One shot for the start counter",
+			            RADIX := Decimal,
+			            ExternalAccess := None,
+			            DefaultData := 0);
+		END_LOCAL_TAGS
+
+		ROUTINE Logic 
+				RC: "Reset clears the fault latch.";
+				N: XIC(Reset)OTU(M.Fault);
+				RC: "Run command: requested and not in fault.";
+				N: XIC(M.Req)XIO(M.Fault)OTE(M.Cmd);
+				RC: "Count every start, one time per start.";
+				N: XIC(M.Cmd)ONS(Start_ONS)ADD(M.Starts,1,M.Starts);
+				RC: "Fail to start: command is on and no running feedback for FTS_ms.";
+				N: MOV(FTS_ms,FTS_TON.PRE);
+				N: XIC(M.Cmd)XIO(M.FB)TON(FTS_TON,?,?);
+				N: XIC(FTS_TON.DN)OTL(M.Fault)OTU(M.Cmd);
+		END_ROUTINE
+
+	END_ADD_ON_INSTRUCTION_DEFINITION
+
+	TAG
+		Auto_Cycle : BOOL (Description := "MEM Auto pump down cycle is active",
+		            RADIX := Decimal) := 0;
+		Cycle_Done : BOOL (Description := "MEM One scan pulse at the end of a pump down cycle",
+		            RADIX := Decimal) := 0;
+		Cycle_Stor : BOOL (Description := "MEM Storage bit for the end of cycle pulse",
+		            RADIX := Decimal) := 0;
+		HH_Trip : BOOL (Description := "MEM High high level trip from the switch after 2 s or from the transmitter",
+		            RADIX := Decimal) := 0;
+		Horn : BOOL (Description := "OUT Alarm horn",
+		            RADIX := Decimal) := 0;
+		HS_Auto : BOOL (Description := "IN Auto / Manual selector",
+		            RADIX := Decimal) := 0;
+		LAHH_101 : BOOL (Description := "MEM Level high high alarm at 90 clears at 85",
+		            RADIX := Decimal) := 0;
+		LAH_101 : BOOL (Description := "MEM Level high alarm at 80 clears at 75",
+		            RADIX := Decimal) := 0;
+		Lag_Req : BOOL (Description := "MEM Lag pump is requested until the cycle ends",
+		            RADIX := Decimal) := 0;
+		Lead_B : BOOL (Description := "MEM Lead pump selection where 0 is A and 1 is B",
+		            RADIX := Decimal) := 0;
+		Lead_Clr : BOOL (Description := "MEM Helper bit for the lead pump toggle",
+		            RADIX := Decimal) := 0;
+		LSHH_101 : BOOL (Description := "IN T 101 high high level switch",
+		            RADIX := Decimal) := 0;
+		LSHH_TON : TIMER (Description := "MEM 2 s delay on the high high switch") := [0,2000,0];
+		LSH_101 : BOOL (Description := "IN T 101 high level switch",
+		            RADIX := Decimal) := 0;
+		LSL_101 : BOOL (Description := "IN T 101 low level switch where 1 is above low",
+		            RADIX := Decimal) := 0;
+		LT_101 : REAL (Description := "IN T 101 level transmitter in mA",
+		            RADIX := Float) := 4.00000000e+000;
+		LT_101_Bad : BOOL (Description := "MEM Level signal is bad below 3.8 mA",
+		            RADIX := Decimal) := 0;
+		LT_101_Pct : REAL (Description := "MEM Level in percent 0 to 100",
+		            RADIX := Float) := 0.00000000e+000;
+		Man_Run : BOOL (Description := "MEM Manual run latch for P 101A",
+		            RADIX := Decimal) := 0;
+		P101A_Run : BOOL (Description := "OUT P 101A run command",
+		            RADIX := Decimal) := 0;
+		P101A_RunFB : BOOL (Description := "IN P 101A running feedback",
+		            RADIX := Decimal) := 0;
+		P101B_Run : BOOL (Description := "OUT P 101B run command",
+		            RADIX := Decimal) := 0;
+		P101B_RunFB : BOOL (Description := "IN P 101B running feedback",
+		            RADIX := Decimal) := 0;
+		PB_Reset : BOOL (Description := "IN Fault reset push button",
+		            RADIX := Decimal) := 0;
+		PB_Start : BOOL (Description := "IN Start push button",
+		            RADIX := Decimal) := 0;
+		PB_Stop : BOOL (Description := "IN Stop push button, wired closed",
+		            RADIX := Decimal) := 1;
+		PumpA : Motor (Description := "MEM Motor data for P 101A");
+		PumpA_FTS : Motor_FTS (Description := "MEM Motor block for P 101A");
+		PumpB : Motor (Description := "MEM Motor data for P 101B");
+		PumpB_FTS : Motor_FTS (Description := "MEM Motor block for P 101B");
+		Seq_Enable : BOOL (Description := "MEM Batch sequence is enabled and owns the valve and pumps",
+		            RADIX := Decimal) := 0;
+		Seq_Fault : BOOL (Description := "MEM Sequence step timeout, latched until reset",
+		            RADIX := Decimal) := 0;
+		Seq_FaultStep : DINT (Description := "MEM Step that timed out, kept until reset",
+		            RADIX := Decimal) := 0;
+		Seq_Hold : TIMER (Description := "MEM 10 s hold in step 2") := [0,10000,0];
+		Seq_Pump : BOOL (Description := "MEM Sequence asks for the pump in step 3",
+		            RADIX := Decimal) := 0;
+		Seq_Step : DINT (Description := "MEM Sequence step 0 idle 1 fill 2 hold 3 pump down",
+		            RADIX := Decimal) := 0;
+		Seq_StepLast : DINT (Description := "MEM Step number of the last scan",
+		            RADIX := Decimal) := 0;
+		Seq_TO : TIMER (Description := "MEM 60 s step timeout") := [0,60000,0];
+		Seq_XV_Open : BOOL (Description := "MEM Sequence asks to open the inlet valve in step 1",
+		            RADIX := Decimal) := 0;
+		Sim_FailA : BOOL (Description := "SIM Break it: P 101A never gives feedback",
+		            RADIX := Decimal) := 0;
+		Sim_FailB : BOOL (Description := "SIM Break it: P 101B never gives feedback",
+		            RADIX := Decimal) := 0;
+		Sim_FBA : TIMER (Description := "SIM 1 s delay before the P 101A feedback") := [0,1000,0];
+		Sim_FBB : TIMER (Description := "SIM 1 s delay before the P 101B feedback") := [0,1000,0];
+		Sim_Level : REAL (Description := "SIM Real tank level in percent",
+		            RADIX := Float) := 5.00000000e+001;
+		Sim_LT_Cut : BOOL (Description := "SIM Break it: transmitter wire is cut",
+		            RADIX := Decimal) := 0;
+		Sim_On : BOOL (Description := "SIM 1 runs the field simulation, 0 lets you drive the inputs by hand",
+		            RADIX := Decimal) := 0;
+		Sim_Stuck : BOOL (Description := "SIM Break it: level switches and tank stop moving",
+		            RADIX := Decimal) := 0;
+		Sim_Tick : TIMER (Description := "SIM 100 ms tick for the tank level") := [0,100,0];
+		XV_101 : BOOL (Description := "OUT Inlet valve command where 1 is open",
+		            RADIX := Decimal) := 0;
+	END_TAG
+
+	PROGRAM MainProgram (MAIN := "MainRoutine",
+	                     MODE := 0,
+	                     DisableFlag := 0,
+	                     UseAsFolder := 0)
+		TAG
+		END_TAG
+
+		ROUTINE MainRoutine (Description := "Calls every routine in run order. Each output is written in one place only.")
+				RC: "Field simulation. Only runs when Sim_On is 1. It stands in for the tank, the pumps and the sensors.";
+				N: XIC(Sim_On)JSR(R_Sim,0);
+				RC: "The drawers, in run order. Inputs and analog first, then trips, modes, sequence, one routine per device, horn last.";
+				N: JSR(R_Analog,0);
+				N: JSR(R_Trips,0);
+				N: JSR(R_Mode,0);
+				N: JSR(R_Seq,0);
+				N: JSR(R_P101A,0);
+				N: JSR(R_P101B,0);
+				N: JSR(R_XV,0);
+				N: JSR(R_Horn,0);
+		END_ROUTINE
+
+		ROUTINE R_Analog (Description := "Analog level: scaling, bad signal, high and high high alarms")
+				RC: "Scale LT-101 from 4 to 20 mA into 0 to 100 percent.";
+				N: CPT(LT_101_Pct,(LT_101-4.0)*6.25);
+				RC: "Bad signal: below 3.8 mA the wire is cut or the transmitter is dead.";
+				N: LES(LT_101,3.8)OTE(LT_101_Bad);
+				RC: "High alarm: on at 80, stays on until the level is back under 75.";
+				N: [GEQ(LT_101_Pct,80.0) ,XIC(LAH_101) GEQ(LT_101_Pct,75.0) ]OTE(LAH_101);
+				RC: "High high alarm: on at 90, stays on until the level is back under 85.";
+				N: [GEQ(LT_101_Pct,90.0) ,XIC(LAHH_101) GEQ(LT_101_Pct,85.0) ]OTE(LAHH_101);
+		END_ROUTINE
+
+		ROUTINE R_Trips (Description := "Trips: high high level protection")
+				RC: "The high high switch must stay on for 2 s. A 1 s blip is ignored.";
+				N: XIC(LSHH_101)TON(LSHH_TON,?,?);
+				RC: "High high trip: from the switch after the delay, or from the transmitter alarm.";
+				N: [XIC(LSHH_TON.DN) ,XIC(LAHH_101) ]OTE(HH_Trip);
+		END_ROUTINE
+
+		ROUTINE R_Mode (Description := "Modes: manual latch, auto pump down, lead and lag")
+				RC: "MANUAL. Start latches the run. PB_Stop is wired closed, so 1 means healthy. LSL_101 is the low level permissive.";
+				N: XIO(HS_Auto)XIO(Seq_Enable)XIC(PB_Stop)XIC(PB_Start)XIC(LSL_101)OTL(Man_Run);
+				RC: "Manual run drops on Stop, on a change to Auto or Sequence, or on a pump fault.";
+				N: [XIO(PB_Stop) ,XIC(HS_Auto) ,XIC(Seq_Enable) ,XIC(PumpA.Fault) ]OTU(Man_Run);
+				RC: "AUTO. A pump down cycle starts when the high switch turns on.";
+				N: XIC(HS_Auto)XIO(Seq_Enable)XIC(LSH_101)XIC(LSL_101)OTL(Auto_Cycle);
+				RC: "The cycle ends when the low switch drops to 0, or when Auto is left.";
+				N: [XIO(LSL_101) ,XIO(HS_Auto) ,XIC(Seq_Enable) ]OTU(Auto_Cycle);
+				RC: "LEAD AND LAG. One pulse at the end of each cycle.";
+				N: XIC(Auto_Cycle)OSF(Cycle_Stor,Cycle_Done);
+				RC: "Swap the lead pump at the end of each cycle: A, then B, then A.";
+				N: XIC(Cycle_Done)XIC(Lead_B)OTE(Lead_Clr);
+				N: XIC(Cycle_Done)XIO(Lead_B)OTL(Lead_B);
+				N: XIC(Lead_Clr)OTU(Lead_B);
+				RC: "High high during a cycle calls the lag pump. It stays until the cycle ends.";
+				N: XIC(Auto_Cycle)XIC(HH_Trip)OTL(Lag_Req);
+				N: XIO(Auto_Cycle)OTU(Lag_Req);
+		END_ROUTINE
+
+		ROUTINE R_Seq (Description := "Batch sequence with step timeouts")
+				RC: "Sequence off: back to step 0.";
+				N: XIO(Seq_Enable)MOV(0,Seq_Step);
+				RC: "Step 0 idle. Start goes to step 1.";
+				N: XIC(Seq_Enable)XIO(Seq_Fault)EQU(Seq_Step,0)XIC(PB_Start)MOV(1,Seq_Step);
+				RC: "Step 1 fill until the level is 70 percent.";
+				N: EQU(Seq_Step,1)GEQ(LT_101_Pct,70.0)MOV(2,Seq_Step);
+				RC: "Step 2 hold for 10 s.";
+				N: EQU(Seq_Step,2)TON(Seq_Hold,?,?);
+				N: EQU(Seq_Step,2)XIC(Seq_Hold.DN)MOV(3,Seq_Step);
+				RC: "Step 3 pump down until the low switch drops, then back to idle.";
+				N: EQU(Seq_Step,3)XIO(LSL_101)MOV(0,Seq_Step);
+				RC: "Step timeout. The 60 s timer restarts each time the step number changes.";
+				N: NEQ(Seq_Step,Seq_StepLast)RES(Seq_TO)MOV(Seq_Step,Seq_StepLast);
+				N: GRT(Seq_Step,0)TON(Seq_TO,?,?);
+				RC: "Timeout: remember the step, latch the fault, everything off.";
+				N: XIC(Seq_TO.DN)GRT(Seq_Step,0)MOV(Seq_Step,Seq_FaultStep)OTL(Seq_Fault)MOV(0,Seq_Step);
+				RC: "Reset clears the fault and the stored step.";
+				N: XIC(PB_Reset)OTU(Seq_Fault)MOV(0,Seq_FaultStep);
+				RC: "What the sequence asks for in each step.";
+				N: EQU(Seq_Step,1)OTE(Seq_XV_Open);
+				N: EQU(Seq_Step,3)OTE(Seq_Pump);
+		END_ROUTINE
+
+		ROUTINE R_P101A (Description := "Pump P-101A")
+				RC: "Field feedback into the motor data.";
+				N: XIC(P101A_RunFB)OTE(PumpA.FB);
+				RC: "Run request: manual latch, or auto cycle as lead, as lag or as stand in for a faulted B, or the sequence.";
+				N: [XIC(Man_Run) ,XIC(Auto_Cycle) [XIO(Lead_B) ,XIC(Lag_Req) ,XIC(PumpB.Fault) ] ,XIC(Seq_Pump) ]OTE(PumpA.Req);
+				RC: "The motor block: command, fail to start after 5 s, fault latch, start counter.";
+				N: Motor_FTS(PumpA_FTS,PumpA,PB_Reset);
+				RC: "The only place where the P-101A output is written.";
+				N: XIC(PumpA.Cmd)OTE(P101A_Run);
+		END_ROUTINE
+
+		ROUTINE R_P101B (Description := "Pump P-101B")
+				RC: "Field feedback into the motor data.";
+				N: XIC(P101B_RunFB)OTE(PumpB.FB);
+				RC: "Run request: auto cycle as lead, as lag or as stand in for a faulted A.";
+				N: XIC(Auto_Cycle)[XIC(Lead_B) ,XIC(Lag_Req) ,XIC(PumpA.Fault) ]OTE(PumpB.Req);
+				RC: "The same motor block, used a second time.";
+				N: Motor_FTS(PumpB_FTS,PumpB,PB_Reset);
+				RC: "The only place where the P-101B output is written.";
+				N: XIC(PumpB.Cmd)OTE(P101B_Run);
+		END_ROUTINE
+
+		ROUTINE R_XV (Description := "Inlet valve XV-101")
+				RC: "Inlet valve: open in normal running, closed on a high high trip. In sequence mode it opens only in step 1.";
+				N: XIO(HH_Trip)[XIO(Seq_Enable) ,XIC(Seq_XV_Open) ]OTE(XV_101);
+		END_ROUTINE
+
+		ROUTINE R_Horn (Description := "Alarm horn")
+				RC: "The only place where the horn is written. One branch per cause from the cause and effect chart.";
+				N: [XIC(HH_Trip) ,XIC(LAH_101) ,XIC(LT_101_Bad) ,XIC(PumpA.Fault) ,XIC(PumpB.Fault) ,XIC(Seq_Fault) ]OTE(Horn);
+		END_ROUTINE
+
+		ROUTINE R_Sim (Description := "Field simulation for testing without hardware")
+				RC: "SIMULATION ONLY. Pump feedback comes 1 s after the command, unless the break it bit is on.";
+				N: XIC(P101A_Run)XIO(Sim_FailA)TON(Sim_FBA,?,?);
+				N: XIC(Sim_FBA.DN)OTE(P101A_RunFB);
+				N: XIC(P101B_Run)XIO(Sim_FailB)TON(Sim_FBB,?,?);
+				N: XIC(Sim_FBB.DN)OTE(P101B_RunFB);
+				RC: "100 ms tick for the tank.";
+				N: XIO(Sim_Tick.DN)TON(Sim_Tick,?,?);
+				RC: "Inlet valve open fills the tank. Each running pump empties it faster than it fills.";
+				N: XIC(Sim_Tick.DN)XIO(Sim_Stuck)XIC(XV_101)ADD(Sim_Level,0.2,Sim_Level);
+				N: XIC(Sim_Tick.DN)XIO(Sim_Stuck)XIC(P101A_RunFB)SUB(Sim_Level,0.5,Sim_Level);
+				N: XIC(Sim_Tick.DN)XIO(Sim_Stuck)XIC(P101B_RunFB)SUB(Sim_Level,0.5,Sim_Level);
+				N: LES(Sim_Level,0.0)MOV(0.0,Sim_Level);
+				N: GRT(Sim_Level,100.0)MOV(100.0,Sim_Level);
+				RC: "Transmitter: level to 4 to 20 mA. A cut wire gives 0 mA.";
+				N: XIO(Sim_LT_Cut)CPT(LT_101,4.0+Sim_Level*0.16);
+				N: XIC(Sim_LT_Cut)MOV(0.0,LT_101);
+				RC: "Level switches: low at 10, high at 70, high high at 95.";
+				N: GRT(Sim_Level,10.0)OTE(LSL_101);
+				N: GEQ(Sim_Level,70.0)OTE(LSH_101);
+				N: GEQ(Sim_Level,95.0)OTE(LSHH_101);
+		END_ROUTINE
+
+		CHILD_PROGRAMS
+		END_CHILD_PROGRAMS
+
+	END_PROGRAM
+
+	TASK MainTask (Type := CONTINUOUS,
+	               Rate := 10,
+	               Priority := 10,
+	               Watchdog := 500,
+	               DisableUpdateOutputs := No,
+	               InhibitTask := No)
+			MainProgram;
+	END_TASK
+
+CONFIG ASCII(XONXOFFEnable := 0,
+	             DeleteMode := 0,
+	             EchoMode := 0,
+	             TerminationChars := 65293,
+	             AppendChars := 2573,
+	             BufferSize := 82) END_CONFIG
+
+CONFIG CST(SystemTimeMasterID := 0) END_CONFIG
+
+CONFIG DF1(DuplicateDetection := 1,
+	           ErrorDetection := BCC Error,
+	           EmbeddedResponseEnable := 0,
+	           DF1Mode := Pt to Pt,
+	           ACKTimeout := 50,
+	           NAKReceiveLimit := 3,
+	           ENQTransmitLimit := 3,
+	           TransmitRetries := 3,
+	           StationAddress := 0,
+	           ReplyMessageWait := 5,
+	           PollingMode := 1,
+	           MasterMessageTransmit := 0,
+	           NormalPollNodeFile := "<NA>",
+	           NormalPollGroupSize := 0,
+	           PriorityPollNodeFile := "<NA>",
+	           ActiveStationFile := "<NA>",
+	           SlavePollTimeout := 3000,
+	           EOTSuppression := 0,
+	           MaxStationAddress := 31,
+	           TokenHoldFactor := 1,
+	           EnableStoreFwd := 0,
+	           StoreFwdFile := "<NA>") END_CONFIG
+
+CONFIG SerialPort(BaudRate := 19200,
+	                  Parity := No Parity,
+	                  DataBits := 8 Bits of Data,
+	                  StopBits := 1 Stop Bit,
+	                  ComDriverId := DF1,
+	                  PendingComDriverId := DF1,
+	                  RTSOffDelay := 0,
+	                  RTSSendDelay := 0,
+	                  ControlLine := No Handshake,
+	                  PendingControlLine := No Handshake,
+	                  RemoteModeChangeFlag := 0,
+	                  PendingRemoteModeChangeFlag := 0,
+	                  ModeChangeAttentionChar := 27,
+	                  PendingModeChangeAttentionChar := 27,
+	                  SystemModeCharacter := 83,
+	                  PendingSystemModeCharacter := 83,
+	                  UserModeCharacter := 85,
+	                  PendingUserModeCharacter := 85,
+	                  DCDWaitDelay := 0) END_CONFIG
+
+CONFIG TimeSynchronize(Priority1 := 128,
+	                                 Priority2 := 128,
+	                                 PTPEnable := 0) END_CONFIG
+
+CONFIG WallClockTime(LocalTimeAdjustment := 0,
+	                     TimeZone := 0) END_CONFIG
+
+END_CONTROLLER
+
