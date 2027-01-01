@@ -106,11 +106,9 @@ CONTROLLER TwoPumpTank (Description := "Two-pump tank control. Personal project 
 		END_PARAMETERS
 
 		LOCAL_TAGS
-			FTS_TON : TIMER (Description := "Fail to start timer",
-			            DefaultData := [0,5000,0]);
+			FTS_TON : TIMER (Description := "Fail to start timer");
 			Start_ONS : BOOL (Description := "One shot for the start counter",
-			            RADIX := Decimal,
-			            DefaultData := 0);
+			            RADIX := Decimal);
 		END_LOCAL_TAGS
 
 		ROUTINE Logic 
