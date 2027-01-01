@@ -50,7 +50,7 @@ Every output is written in one place only. `MainRoutine` holds only the calls, i
 
 ## Test status
 
-Tested on Logix Emulate on January 1, 2027: 10 of 14 tests run and passed, 4 still to run. See `docs/test-sheet.md`.
+Tested on Logix Emulate on January 1, 2027: all 14 tests run and passed. See `docs/test-sheet.md`.
 
 ## Try it
 
