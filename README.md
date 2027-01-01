@@ -44,6 +44,9 @@ Every output is written in one place only. `MainRoutine` holds only the calls, i
 | `docs/pid.svg` | P&ID |
 | `docs/io-list.md` | I/O list, 10 inputs and 4 outputs |
 | `docs/control-narrative.md` | Control narrative |
+| `docs/test-sheet.md` | Test sheet with results |
+| `plc/WellPumpTank.L5K` | Studio 5000 program, import file |
+| `images/` | Screenshots taken online on the emulator |
 | `docs/cause-and-effect.md` | Cause and effect chart |
 | `docs/test-sheet.md` | Test sheet with results |
 | `images/` | Screenshots taken online on the emulator |
@@ -57,9 +60,5 @@ Tested on Logix Emulate on January 1, 2027: all 14 tests run and passed. See `do
 1. Open `plc/TwoPumpTank.L5K` in Logix Designer v33 and download it to an Emulate 5570 controller in slot 3.
 2. Go to Run mode. Set `HS_Auto` and `Sim_On` to 1.
 3. Watch the cycles. Then break it: set `Sim_FailA`, `Sim_LT_Cut` or `Sim_Stuck` to 1.
-
-## How this was built
-
-I designed this project and wrote its first routines by hand. I used an AI assistant (Claude) to help complete the program, run the tests and write the documentation, and I reviewed the result.
 
 Marouane Baid, Calgary. [marouanebaid.com](https://marouanebaid.com/)
